@@ -223,6 +223,17 @@ module.exports = function ownerRoutes(ctx) {
       }
       if ('useCustomHours' in b) u.use_custom_hours = b.useCustomHours === true ? 1 : 0;
       if ('hours' in b) u.hours = b.hours === null ? null : JSON.stringify(cleanHours(b.hours));
+      if ('lunch' in b) {
+        if (b.lunch === null) u.lunch = null;
+        else {
+          const l = b.lunch || {};
+          if (!isTime(l.from) || !isTime(l.to)) throw V.bad('Enter a lunch start and end time.');
+          const len = toMins(l.to) - toMins(l.from);
+          if (len <= 0) throw V.bad('Lunch must end after it starts.');
+          if (len > 180) throw V.bad('A lunch break can be at most 3 hours.');
+          u.lunch = JSON.stringify({ from: l.from, to: l.to });
+        }
+      }
       const keys = Object.keys(u);
       if (keys.length) db.raw.prepare(`UPDATE barbers SET ${keys.map((k) => k + ' = ?').join(', ')} WHERE id = ?`).run(...keys.map((k) => u[k]), cur.id);
       audit(req, 'barber_changed', `${cur.name}: ${Object.keys(b).join(',')}`);

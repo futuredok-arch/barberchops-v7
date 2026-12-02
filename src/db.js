@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS owner_account (
 CREATE TABLE IF NOT EXISTS barbers (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', lang TEXT NOT NULL DEFAULT 'en',
   email TEXT NOT NULL DEFAULT '', pin_hash TEXT, setup_token_hash TEXT, setup_expires INTEGER NOT NULL DEFAULT 0,
-  days_off TEXT NOT NULL DEFAULT '[]', use_custom_hours INTEGER NOT NULL DEFAULT 0, hours TEXT,
+  days_off TEXT NOT NULL DEFAULT '[]', use_custom_hours INTEGER NOT NULL DEFAULT 0, hours TEXT, lunch TEXT,
   active INTEGER NOT NULL DEFAULT 1, sort INTEGER NOT NULL DEFAULT 0,
   failed_logins INTEGER NOT NULL DEFAULT 0, locked_until INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL
 );
@@ -105,6 +105,9 @@ function openDb(dataDir) {
   if (!cols.includes('refunded_at')) db.exec('ALTER TABLE bookings ADD COLUMN refunded_at INTEGER');
   if (!cols.includes('refund_id')) db.exec('ALTER TABLE bookings ADD COLUMN refund_id TEXT');
   db.exec('CREATE INDEX IF NOT EXISTS idx_bookings_manage ON bookings(manage_token)');
+  // daily lunch break per barber: JSON {"from":"HH:MM","to":"HH:MM"} or NULL for none
+  const bcols = db.prepare('PRAGMA table_info(barbers)').all().map((c) => c.name);
+  if (!bcols.includes('lunch')) db.exec('ALTER TABLE barbers ADD COLUMN lunch TEXT');
   db.exec('UPDATE bookings SET group_id = id WHERE group_id IS NULL');
   db.exec('CREATE INDEX IF NOT EXISTS idx_bookings_group ON bookings(group_id)');
 

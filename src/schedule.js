@@ -10,7 +10,8 @@ function rowToBarber(r) {
   return {
     id: r.id, name: r.name, title: r.title, lang: r.lang, email: r.email,
     daysOff: JSON.parse(r.days_off || '[]'), useCustomHours: !!r.use_custom_hours,
-    hours: r.hours ? JSON.parse(r.hours) : null, active: !!r.active, sort: r.sort, hasPin: !!r.pin_hash,
+    hours: r.hours ? JSON.parse(r.hours) : null, lunch: r.lunch ? JSON.parse(r.lunch) : null,
+    active: !!r.active, sort: r.sort, hasPin: !!r.pin_hash,
   };
 }
 function loadBarbers(db, { activeOnly = true } = {}) {
@@ -25,9 +26,20 @@ function timeoffFor(db, barberId, date) {
   return db.raw.prepare('SELECT * FROM timeoff WHERE barber_id = ? AND date = ?').all(barberId, date);
 }
 function hasDayOff(db, barberId, date) { return timeoffFor(db, barberId, date).some((t) => t.all_day); }
+// the barber's daily lunch break (repeats every working day), or null
+function lunchRange(db, barberId) {
+  const r = db.raw.prepare('SELECT lunch FROM barbers WHERE id = ?').get(barberId);
+  if (!r || !r.lunch) return null;
+  const l = JSON.parse(r.lunch);
+  return l && l.from && l.to ? { start: toMins(l.from), end: toMins(l.to), lunch: true } : null;
+}
+// one-off partial blocks for that date plus the daily lunch break
 function blockedRanges(db, barberId, date) {
-  return timeoffFor(db, barberId, date).filter((t) => !t.all_day && t.from_t && t.to_t)
+  const out = timeoffFor(db, barberId, date).filter((t) => !t.all_day && t.from_t && t.to_t)
     .map((t) => ({ start: toMins(t.from_t), end: toMins(t.to_t) }));
+  const l = lunchRange(db, barberId);
+  if (l) out.push(l);
+  return out;
 }
 function shopHoursFor(shopHours, date) { return (shopHours || {})[dowOf(date)] || null; }
 function hoursFor(barber, date, shopHours) {
@@ -47,7 +59,9 @@ function conflictReason(db, barber, date, time, duration, shopHours) {
   if (!hrs) return 'shop_closed';
   const s = toMins(time), e = s + duration;
   if (s < hrs.open * 60 || e > hrs.close * 60) return 'outside_hours';
-  if (blockedRanges(db, barber.id, date).some((x) => s < x.end && e > x.start)) return 'time_off';
+  const hit = blockedRanges(db, barber.id, date).filter((x) => s < x.end && e > x.start);
+  if (hit.some((x) => !x.lunch)) return 'time_off';
+  if (hit.length) return 'lunch';
   return null;
 }
 function busyRanges(db, clock, barberId, date) {
@@ -110,4 +124,4 @@ function availability(db, clock, shopHours, { barberId, duration, days = 14 }) {
   return out;
 }
 
-module.exports = { conflictReason, loadBarbers, getBarber, slotsFor, isSlotFree, assignBarber, availability, hasDayOff, blockedRanges, hoursFor, works, shopHoursFor, timeoffFor, MAX_DAYS_AHEAD, LEAD_MINUTES };
+module.exports = { conflictReason, loadBarbers, getBarber, slotsFor, isSlotFree, assignBarber, availability, hasDayOff, blockedRanges, lunchRange, hoursFor, works, shopHoursFor, timeoffFor, MAX_DAYS_AHEAD, LEAD_MINUTES };

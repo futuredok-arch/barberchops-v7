@@ -827,3 +827,35 @@ test('a booking on a day that later becomes a day off stays put, is flagged "nee
     assert.equal((await owner.post(`/api/owner/bookings/${o.ids[0]}/reschedule`, { barberId: 'b3', date: 'nope', time: '14:00' })).status, 400);
   } finally { await app.stop(); }
 });
+
+test('a daily lunch break hides those slots every working day and flags appointments already in it', async () => {
+  const app = await startApp();
+  try {
+    const c = app.client();
+    const owner = await app.ownerClient();
+    const slots = async (day) => (await c.get('/api/availability?service=s1&barber=b1&days=3')).json.days[day].slots.map((s) => s.time);
+    assert.ok((await slots(1)).includes('13:00'), 'free before any lunch is set');
+    // an appointment booked before the lunch break exists
+    assert.equal((await owner.post('/api/owner/bookings', goodBooking({ time: '13:30', name: 'Walk In', phone: '(516) 555-0004', email: '' }))).status, 200);
+    // bad input is refused
+    assert.equal((await owner.patch('/api/owner/barbers/b1', { lunch: { from: '14:00', to: '13:00' } })).status, 400);
+    assert.equal((await owner.patch('/api/owner/barbers/b1', { lunch: { from: '10:00', to: '14:00' } })).status, 400, 'longer than 3 hours');
+    assert.equal((await owner.patch('/api/owner/barbers/b1', { lunch: { from: 'noon', to: '13:00' } })).status, 400);
+    assert.equal((await owner.patch('/api/owner/barbers/b1', { lunch: { from: '13:00', to: '14:00' } })).status, 200);
+    const st = (await owner.get('/api/owner/state')).json;
+    assert.deepEqual(st.barbers.find((b) => b.id === 'b1').lunch, { from: '13:00', to: '14:00' });
+    for (const day of [1, 2]) {
+      const s = await slots(day);
+      assert.ok(!s.includes('13:00') && !s.includes('13:30'), `day ${day}: lunch slots are hidden`);
+      assert.ok(s.includes('12:30') && s.includes('14:00'), `day ${day}: slots around lunch stay open`);
+    }
+    assert.ok((await c.get('/api/availability?service=s1&barber=b2&days=2')).json.days[1].slots.some((s) => s.time === '13:00'), 'other barbers are not affected');
+    assert.equal((await c.post('/api/bookings', goodBooking({ time: '13:00', phone: '(516) 555-0005' }))).status >= 400, true, 'cannot book into lunch');
+    const appt = st.bookings.find((b) => b.time === '13:30' && b.barberId === 'b1');
+    assert.equal(appt.status, 'upcoming', 'nothing is cancelled');
+    assert.equal(appt.conflict, 'lunch');
+    // removing lunch reopens the slots
+    assert.equal((await owner.patch('/api/owner/barbers/b1', { lunch: null })).status, 200);
+    assert.ok((await slots(2)).includes('13:00'));
+  } finally { await app.stop(); }
+});

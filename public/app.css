@@ -374,6 +374,7 @@ body.owner-mode #app{max-width:1180px}
 .invite-line{display:flex;gap:8px;align-items:center}
 .invite-line input{flex:1;min-width:0;padding:8px 10px;min-height:var(--tap);border:1px solid var(--line-strong);border-radius:2px;background:var(--paper-sunk);color:var(--ink);font-family:ui-monospace,Menlo,monospace;font-size:12px}
 .manage-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
+.manage-gallery>.empty-note{grid-column:1/-1}
 .manage-thumb{position:relative;aspect-ratio:1/1;border:1px solid var(--line);overflow:hidden}
 .manage-thumb img{width:100%;height:100%;object-fit:cover;display:block}
 .manage-thumb-x{position:absolute;top:3px;right:3px;width:34px;height:34px;border-radius:50%;border:none;background:rgba(10,10,10,.78);color:#fff;font-size:18px;line-height:1;padding:0}

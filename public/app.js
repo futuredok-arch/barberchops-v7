@@ -1746,7 +1746,7 @@
     return conflicts + refunds + mailWarn + flashHtml('today') + stats + breakdown + toolbar + (O.naOpen ? newApptPanel() : '') + strip + board;
   }
   /* ---- owner: move a client to another time / barber (fee goes with them) ---- */
-  var CONFLICT_TEXT = { day_off: 'the barber is off that day', time_off: 'the barber blocked that time', outside_hours: 'it is outside the barber’s hours', shop_closed: 'the shop is closed then', barber_removed: 'that barber is no longer on the team' };
+  var CONFLICT_TEXT = { day_off: 'the barber is off that day', time_off: 'the barber blocked that time', lunch: 'it is during the barber’s lunch break',outside_hours: 'it is outside the barber’s hours', shop_closed: 'the shop is closed then', barber_removed: 'that barber is no longer on the team' };
   function findBooking(id) { return O.st.bookings.filter(function (b) { return b.id === id; })[0]; }
   function rsPanel(a, from) {
     var rs = O.rs; if (!rs || rs.id !== a.id || rs.from !== from) return '';
@@ -2029,6 +2029,11 @@
       (b.photo ? '<button type="button" class="btn-text" data-action="o-rm-photo" data-id="' + esc(b.photo.id) + '">Remove</button>' : '') + '</div>' +
       '<div class="manage-gallery">' + gallery + '</div>' +
       '<div class="row-actions"><label class="btn btn-ghost btn-sm upload-btn">+ Add showcase photos (up to 8)<input type="file" accept="image/*" multiple data-change="o-photo" data-id="' + esc(b.id) + '" data-k="gallery" aria-label="Add showcase photos for ' + esc(b.name) + '"></label></div>' +
+      '<h4 class="section-eyebrow" style="margin:20px 0 8px">Daily lunch break</h4>' +
+      '<p class="panel-sub">Repeats every day ' + esc(b.name) + ' works. Customers can’t book during it.</p>' +
+      (b.lunch ? '<div class="off-list"><div class="off-item"><span>Every working day &middot; ' + esc(fmtTime(b.lunch.from) + '–' + fmtTime(b.lunch.to)) + '</span><button type="button" class="btn-text" data-action="o-rm-lunch" data-id="' + esc(b.id) + '">Remove</button></div></div>' : '') +
+      '<div class="field-row">' + inp('ml.' + b.id + '.from', { label: 'Lunch from', type: 'time', def: b.lunch ? b.lunch.from : '' }) + inp('ml.' + b.id + '.to', { label: 'Lunch until', type: 'time', def: b.lunch ? b.lunch.to : '' }) + '</div>' +
+      '<button type="button" class="btn btn-ghost btn-sm" data-action="o-set-lunch" data-id="' + esc(b.id) + '">' + (b.lunch ? 'Update lunch break' : 'Set lunch break') + '</button>' +
       '<h4 class="section-eyebrow" style="margin:20px 0 8px">Time off &amp; breaks</h4><div class="off-list">' + offs + '</div>' +
       inp('mo.' + b.id + '.date', { label: 'Date', type: 'date', attrs: 'min="' + esc(today) + '"' }) +
       '<div class="seg-row"><button type="button" class="seg-btn" data-action="o-off-mode" data-id="' + esc(b.id) + '" data-k="all" aria-pressed="' + !!allDay + '">Whole day off</button><button type="button" class="seg-btn" data-action="o-off-mode" data-id="' + esc(b.id) + '" data-k="part" aria-pressed="' + !allDay + '">Break / partial block</button></div>' +
@@ -2089,6 +2094,24 @@
       var n = r && r.ok ? conflictAfter(id) : 0;
       if (n) { setFlash(fk, 'error', 'Time blocked. Heads up: ' + plural(n, 'appointment', 'appointments') + ' fall in the time you blocked. Open the Bookings tab, see “Needs a new time”, and move them.'); render(); }
     });
+  };
+  A['o-set-lunch'] = function (el) {
+    var id = el.getAttribute('data-id'), b = O.st.barbers.filter(function (x) { return x.id === id; })[0], fk = 'm:' + id; if (!b) return;
+    var from = fv('ml.' + id + '.from', b.lunch ? b.lunch.from : ''), to = fv('ml.' + id + '.to', b.lunch ? b.lunch.to : '');
+    if (!from || !to) { setFlash(fk, 'error', 'Set a lunch start and end time.'); render(); return; }
+    if (from >= to) { setFlash(fk, 'error', 'Lunch must end after it starts.'); render(); return; }
+    return oCall(fk, 'PATCH', '/api/owner/barbers/' + encodeURIComponent(id), { lunch: { from: from, to: to } }, 'Lunch break saved: every working day ' + fmtTime(from) + '–' + fmtTime(to) + '.').then(function (r) {
+      if (r && r.ok) {
+        clearKeys('ml.' + id + '.');
+        var n = conflictAfter(id);
+        if (n) setFlash(fk, 'error', 'Lunch break saved. Heads up: ' + plural(n, 'appointment', 'appointments') + ' fall during lunch. Open the Bookings tab, see “Needs a new time”, and move them.');
+        render();
+      }
+    });
+  };
+  A['o-rm-lunch'] = function (el) {
+    var id = el.getAttribute('data-id');
+    return oCall('m:' + id, 'PATCH', '/api/owner/barbers/' + encodeURIComponent(id), { lunch: null }, 'Lunch break removed.').then(function (r) { if (r && r.ok) { clearKeys('ml.' + id + '.'); render(); } });
   };
   A['o-rm-off'] = function (el) { return oCall('m:' + el.getAttribute('data-k'), 'DELETE', '/api/owner/timeoff/' + encodeURIComponent(el.getAttribute('data-id')), undefined, 'Time off removed.'); };
   A['o-rm-barber'] = function (el) {
