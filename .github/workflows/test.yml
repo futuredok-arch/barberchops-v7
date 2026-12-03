@@ -1,0 +1,26 @@
+# Runs the app's automated tests on GitHub's computers every time code is pushed.
+# Results show as a green check or red X next to each update on GitHub (Actions tab for details).
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22   # same as Render (render.yaml NODE_VERSION)
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
